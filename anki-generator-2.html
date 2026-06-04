@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Anki Generator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Unbounded:wght@300;700;900&display=swap');
+
+  :root {
+    --bg: #080810;
+    --surface: #0d0d18;
+    --surface2: #12121f;
+    --border: #1a1a2e;
+    --border2: #252540;
+    --accent: #00ff88;
+    --accent-dim: rgba(0,255,136,0.12);
+    --accent2: #5566ff;
+    --accent2-dim: rgba(85,102,255,0.12);
+    --text: #ddddf5;
+    --text2: #9090b8;
+    --muted: #444460;
+    --danger: #ff4466;
+    --warning: #ffaa00;
+    --card-glow: rgba(0,255,136,0.06);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* Layered background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,255,136,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,255,136,0.025) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    top: -30%;
+    right: -20%;
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(ellipse, rgba(85,102,255,0.06) 0%, transparent 65%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .glow-orb {
+    position: fixed;
+    bottom: -20%;
+    left: -10%;
+    width: 500px;
+    height: 500px;
+    background: radial-gradient(ellipse, rgba(0,255,136,0.04) 0%, transparent 65%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+    position: relative;
+    z-index: 1;
+    flex: 1;
+  }
+
+  /* ── HEADER ── */
+  header {
+    margin-bottom: 48px;
+    position: relative;
+  }
+
+  .label {
+    font-size: 10px;
+    letter-spacing: 5px;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    opacity: 0.8;
+  }
+
+  h1 {
+    font-family: 'Unbounded', sans-serif;
+    font-size: clamp(28px, 5vw, 52px);
+    font-weight: 900;
+    line-height: 1;
+    color: #fff;
+    letter-spacing: -1px;
+  }
+
+  h1 .dot { color: var(--accent); }
+
+  h1 .gen {
+    color: transparent;
+    -webkit-text-stroke: 1px rgba(255,255,255,0.3);
+  }
+
+  .subtitle {
+    margin-top: 14px;
+    color: var(--text2);
+    font-size: 12px;
+    line-height: 1.7;
+    max-width: 480px;
+  }
+
+  .header-deco {
+    position: absolute;
+    top: 0;
+    right: 0;
+    font-family: 'Unbounded', sans-serif;
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  .header-deco span { opacity: 0.5; }
+  .header-deco strong { color: var(--accent); opacity: 0.8; }
+
+  /* ── STEPS ── */
+  .steps {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin-bottom: 36px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 16px 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--muted);
+    transition: all 0.25s;
+    background: var(--surface);
+    cursor: default;
+    user-select: none;
+  }
+
+  .step.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-dim);
+    box-shadow: 0 0 16px rgba(0,255,136,0.1);
+  }
+
+  .step.done {
+    border-color: var(--muted);
+    color: var(--muted);
+    opacity: 0.5;
+  }
+
+  .step.done .step-num { background: var(--muted); color: var(--bg); border-color: var(--muted); }
+
+  .step-num {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    font-weight: 700;
+    flex-shrink: 0;
+    transition: all 0.25s;
+  }
+
+  .step.active .step-num {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+  }
+
+  /* ── SECTION LABEL ── */
+  .section-label {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--border2), transparent);
+  }
+
+  /* ── TEXTAREA ── */
+  .input-section { margin-bottom: 20px; }
+
+  .textarea-wrap {
+    position: relative;
+  }
+
+  textarea {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 18px;
+    resize: vertical;
+    min-height: 200px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    line-height: 1.7;
+    display: block;
+  }
+
+  textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(0,255,136,0.15), 0 4px 24px rgba(0,255,136,0.05);
+  }
+
+  textarea::placeholder { color: var(--muted); line-height: 1.8; }
+
+  .input-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 8px;
+  }
+
+  .char-counter {
+    font-size: 10px;
+    color: var(--muted);
+    transition: color 0.2s;
+  }
+
+  .char-counter.warn { color: var(--warning); }
+  .char-counter.danger { color: var(--danger); }
+
+  .clear-btn {
+    font-size: 10px;
+    color: var(--muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 1px;
+    padding: 2px 6px;
+    transition: color 0.15s;
+    text-transform: uppercase;
+  }
+
+  .clear-btn:hover { color: var(--danger); }
+
+  /* ── OPTIONS ── */
+  .options-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+
+  .option-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .option-label {
+    font-size: 9px;
+    color: var(--muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+
+  select, input[type="text"] {
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 9px 12px;
+    outline: none;
+    cursor: pointer;
+    transition: border-color 0.2s;
+    height: 38px;
+  }
+
+  select:focus, input[type="text"]:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(0,255,136,0.1);
+  }
+
+  input[type="text"]::placeholder { color: var(--muted); }
+  input[type="text"] { min-width: 140px; cursor: text; }
+
+  /* ── GENERATE BUTTON ── */
+  .btn-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .btn-generate {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 4px;
+    font-family: 'Unbounded', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2.5px;
+    padding: 14px 36px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-generate::before {
+    content: '';
+    position: absolute;
+    top: 0; left: -100%;
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    transition: left 0.4s;
+  }
+
+  .btn-generate:hover::before { left: 100%; }
+
+  .btn-generate:hover {
+    background: #1affa0;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 28px rgba(0,255,136,0.35);
+  }
+
+  .btn-generate:active { transform: translateY(0); }
+
+  .btn-generate:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .btn-generate:disabled::before { display: none; }
+
+  .spinner {
+    width: 13px;
+    height: 13px;
+    border: 2px solid rgba(0,0,0,0.25);
+    border-top-color: #000;
+    border-radius: 50%;
+    animation: spin 0.55s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── PROGRESS ── */
+  .progress-wrap {
+    margin-top: 14px;
+    display: none;
+  }
+
+  .progress-wrap.visible { display: block; }
+
+  .progress-bar-outer {
+    height: 2px;
+    background: var(--border2);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+
+  .progress-bar-inner {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 2px;
+    width: 0%;
+    transition: width 0.4s ease;
+    box-shadow: 0 0 8px rgba(0,255,136,0.5);
+  }
+
+  .progress-text {
+    font-size: 10px;
+    color: var(--text2);
+    letter-spacing: 1px;
+  }
+
+  /* ── STATUS ── */
+  .status-bar {
+    margin-top: 12px;
+    padding: 11px 16px;
+    background: var(--surface);
+    border-left: 2px solid var(--accent);
+    font-size: 11px;
+    color: var(--text2);
+    display: none;
+    border-radius: 0 4px 4px 0;
+  }
+
+  .status-bar.visible { display: block; }
+  .status-bar.error { border-color: var(--danger); color: var(--danger); background: rgba(255,68,102,0.05); }
+
+  /* ── CARDS SECTION ── */
+  .cards-section {
+    margin-top: 40px;
+    display: none;
+    animation: slideUp 0.4s ease both;
+  }
+
+  .cards-section.visible { display: block; }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .cards-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .cards-meta {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .cards-count {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 1px;
+  }
+
+  .cards-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .cards-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 24px;
+    max-height: 520px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  .cards-list::-webkit-scrollbar { width: 3px; }
+  .cards-list::-webkit-scrollbar-track { background: transparent; }
+  .cards-list::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* ── CARD ITEM ── */
+  .card-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 0;
+    font-size: 12px;
+    line-height: 1.6;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    animation: fadeIn 0.3s ease both;
+    overflow: hidden;
+  }
+
+  .card-item:hover {
+    border-color: var(--border2);
+    box-shadow: 0 2px 16px var(--card-glow);
+  }
+
+  .card-item.editing {
+    border-color: var(--accent2);
+    box-shadow: 0 0 0 1px rgba(85,102,255,0.2);
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card-front, .card-back {
+    padding: 14px 16px;
+    position: relative;
+  }
+
+  .card-front {
+    color: var(--text);
+    border-right: 1px solid var(--border);
+  }
+
+  .card-back { color: var(--text2); }
+
+  .card-side-label {
+    font-size: 8px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .card-front .card-side-label { color: rgba(0,255,136,0.5); }
+  .card-back .card-side-label { color: rgba(85,102,255,0.5); }
+
+  .card-content { min-height: 18px; }
+
+  .card-content[contenteditable="true"] {
+    outline: none;
+    border-bottom: 1px dashed var(--accent2);
+    padding-bottom: 2px;
+  }
+
+  .card-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px;
+    border-left: 1px solid var(--border);
+    background: var(--surface2);
+    min-width: 36px;
+  }
+
+  .card-btn {
+    width: 26px;
+    height: 26px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+    font-family: 'JetBrains Mono', monospace;
+    line-height: 1;
+  }
+
+  .card-btn:hover { border-color: var(--border2); color: var(--text); background: var(--surface); }
+  .card-btn.edit:hover { color: var(--accent2); border-color: rgba(85,102,255,0.3); }
+  .card-btn.delete:hover { color: var(--danger); border-color: rgba(255,68,102,0.3); }
+  .card-btn.save { color: var(--accent); }
+
+  /* ── BUTTONS ── */
+  .btn-outline {
+    background: transparent;
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    padding: 9px 18px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--text2);
+    height: 38px;
+  }
+
+  .btn-outline:hover { border-color: var(--muted); color: var(--text); background: var(--surface2); }
+
+  .btn-download {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid rgba(0,255,136,0.4);
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    padding: 9px 20px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+  }
+
+  .btn-download:hover {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    box-shadow: 0 0 20px rgba(0,255,136,0.12);
+  }
+
+  /* ── INSTRUCTIONS ── */
+  .instructions {
+    margin-top: 28px;
+    padding: 20px 24px;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .instructions::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px; height: 100%;
+    background: linear-gradient(180deg, var(--accent2), transparent);
+  }
+
+  .instructions-title {
+    font-size: 9px;
+    letter-spacing: 4px;
+    color: var(--accent2);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    opacity: 0.8;
+  }
+
+  .instructions ol {
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .instructions li {
+    font-size: 12px;
+    color: var(--text2);
+    line-height: 1.6;
+  }
+
+  .instructions li strong { color: var(--text); }
+
+  .instructions code {
+    background: var(--accent2-dim);
+    color: var(--accent2);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+  }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: 32px;
+    right: 32px;
+    padding: 12px 20px;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    font-size: 11px;
+    color: var(--text);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    transform: translateY(20px);
+    opacity: 0;
+    transition: all 0.25s;
+    z-index: 100;
+    border-left: 2px solid var(--accent);
+  }
+
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.error { border-left-color: var(--danger); }
+
+  /* ── EMPTY STATE ── */
+  .empty-state {
+    text-align: center;
+    padding: 40px;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 2px;
+  }
+
+  /* ── MOBILE ── */
+  @media (max-width: 640px) {
+    .container { padding: 32px 16px 60px; }
+    h1 { font-size: 30px; }
+    .header-deco { display: none; }
+    .card-item { grid-template-columns: 1fr; grid-template-rows: auto auto auto; }
+    .card-front { border-right: none; border-bottom: 1px solid var(--border); }
+    .card-controls {
+      flex-direction: row;
+      border-left: none;
+      border-top: 1px solid var(--border);
+      min-width: unset;
+      justify-content: flex-end;
+      padding: 6px 10px;
+    }
+    .options-row { gap: 10px; }
+    .btn-generate { padding: 12px 24px; }
+    h1 { letter-spacing: -0.5px; }
+  }
+  /* ── MODAL ── */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.8);
+    backdrop-filter: blur(4px);
+    z-index: 200;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .modal-overlay.visible { display: flex; animation: fadeIn 0.2s ease; }
+
+  .modal {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 16px 16px 0 0;
+    width: 100%;
+    max-width: 640px;
+    max-height: 92vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 -8px 48px rgba(0,0,0,0.5);
+    overflow: hidden;
+    animation: slideUpModal 0.3s cubic-bezier(0.34,1.2,0.64,1) both;
+  }
+
+  @keyframes slideUpModal {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 20px 14px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .modal-title {
+    font-size: 10px;
+    letter-spacing: 4px;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+
+  .modal-close {
+    background: none;
+    border: 1px solid var(--border2);
+    border-radius: 50%;
+    color: var(--muted);
+    font-size: 16px;
+    cursor: pointer;
+    line-height: 1;
+    width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    transition: all 0.15s;
+  }
+
+  .modal-close:hover { color: var(--text); border-color: var(--muted); }
+
+  /* Tabs */
+  .modal-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .modal-tab {
+    flex: 1;
+    padding: 13px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    margin-bottom: -1px;
+  }
+
+  .modal-tab:hover { color: var(--text2); }
+  .modal-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  /* Tab content */
+  .tab-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .tab-content.hidden { display: none; }
+
+  /* Method cards */
+  .method-card {
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .method-title {
+    font-size: 12px;
+    color: var(--text);
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    font-size: 9px;
+    background: var(--accent-dim);
+    color: var(--accent);
+    border: 1px solid rgba(0,255,136,0.3);
+    border-radius: 20px;
+    padding: 2px 8px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .method-desc {
+    font-size: 11px;
+    color: var(--text2);
+    line-height: 1.7;
+  }
+
+  .method-note {
+    font-size: 11px;
+    color: var(--accent);
+    min-height: 16px;
+    transition: all 0.2s;
+  }
+
+  .method-note.error { color: var(--danger); }
+
+  .method-divider {
+    text-align: center;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    padding: 4px 0;
+  }
+
+  .method-steps {
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text2);
+    line-height: 1.6;
+  }
+
+  .method-steps strong { color: var(--text); }
+
+  .link {
+    color: var(--accent2);
+    text-decoration: none;
+  }
+
+  .link:hover { text-decoration: underline; }
+
+  /* Buttons */
+  .btn-copy {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 6px;
+    font-family: 'Unbounded', sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    padding: 13px 20px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+    text-align: center;
+  }
+
+  .btn-copy:hover { background: #1affa0; }
+  .btn-copy:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-outline-sm {
+    background: transparent;
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    color: var(--text2);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 10px 16px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+
+  .btn-outline-sm:hover { border-color: var(--muted); color: var(--text); }
+
+  /* One-by-one */
+  .obo-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+
+  .obo-counter {
+    font-family: 'Unbounded', sans-serif;
+    font-size: 11px;
+    color: var(--accent);
+  }
+
+  .obo-hint {
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  .obo-card {
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .obo-field {
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .obo-field + .obo-field {
+    border-top: 1px solid var(--border);
+  }
+
+  .obo-label {
+    font-size: 9px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .obo-field:first-child .obo-label { color: rgba(0,255,136,0.5); }
+  .obo-field:last-child .obo-label { color: rgba(85,102,255,0.5); }
+
+  .obo-text {
+    font-size: 13px;
+    color: var(--text);
+    line-height: 1.6;
+    word-break: break-word;
+  }
+
+  .btn-field-copy {
+    align-self: flex-start;
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 4px;
+    color: var(--text2);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    letter-spacing: 1px;
+  }
+
+  .btn-field-copy:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-field-copy.copied { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Intent links list ── */
+  .intent-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  .intent-row {
+    display: grid;
+    grid-template-columns: 24px 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    transition: all 0.2s;
+  }
+
+  .intent-row.done {
+    opacity: 0.4;
+    border-color: var(--accent);
+  }
+
+  .intent-num {
+    font-size: 10px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    text-align: center;
+  }
+
+  .intent-text {
+    font-size: 11px;
+    color: var(--text2);
+    line-height: 1.4;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .intent-btn {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    border-radius: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 6px 10px;
+    cursor: pointer;
+    text-decoration: none;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    transition: all 0.15s;
+    display: inline-block;
+  }
+
+  .intent-btn:hover { background: #1affa0; }
+  .intent-row.done .intent-btn {
+    background: var(--surface);
+    color: var(--accent);
+    border: 1px solid rgba(0,255,136,0.3);
+    font-size: 14px;
+    padding: 4px 10px;
+  }
+
+  .obo-nav {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .btn-nav {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    color: var(--text2);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .btn-nav:hover { border-color: var(--muted); color: var(--text); }
+  .btn-nav:disabled { opacity: 0.3; cursor: not-allowed; }
+  .btn-nav.primary { background: var(--accent-dim); border-color: rgba(0,255,136,0.3); color: var(--accent); }
+  .btn-nav.primary:hover { background: rgba(0,255,136,0.2); }
+
+</style>
+</head>
+<body>
+<div class="glow-orb"></div>
+<div class="container">
+
+  <header>
+    <div class="label">// медицина · spaced repetition · claude</div>
+    <h1>ANKI<span class="dot">.</span><span class="gen">GEN</span></h1>
+    <p class="subtitle">Вставь материал → получи готовые карточки для импорта в Anki</p>
+    <div class="header-deco">
+      <span>powered by</span>
+      <strong>CLAUDE AI</strong>
+    </div>
+  </header>
+
+  <div class="steps">
+    <div class="step active" id="step1">
+      <div class="step-num">1</div>
+      Вставь материал
+    </div>
+    <div class="step" id="step2">
+      <div class="step-num">2</div>
+      Генерация
+    </div>
+    <div class="step" id="step3">
+      <div class="step-num">3</div>
+      Добавь в Anki
+    </div>
+  </div>
+
+  <div class="input-section">
+    <div class="section-label">Материал для изучения</div>
+    <div class="textarea-wrap">
+      <textarea id="inputText" placeholder="Вставь сюда HTML, текст лекции, конспект...
+
+Например:
+Гистология — Нервная ткань
+Нейрон — структурная и функциональная единица нервной системы.
+Состоит из тела (перикариона) и отростков — аксона и дендритов..."></textarea>
+    </div>
+    <div class="input-footer">
+      <div class="char-counter" id="charCounter">0 символов · 0 слов</div>
+      <button class="clear-btn" onclick="clearInput()">× очистить</button>
+    </div>
+  </div>
+
+  <div class="options-row">
+    <div class="option-group">
+      <div class="option-label">Предмет</div>
+      <select id="subject">
+        <option value="гистология">Гистология</option>
+        <option value="анатомия">Анатомия</option>
+        <option value="биохимия">Биохимия</option>
+        <option value="физиология">Физиология</option>
+        <option value="паразитология">Паразитология</option>
+        <option value="фармакология">Фармакология</option>
+        <option value="патанатомия">Патанатомия</option>
+        <option value="другое">Другое</option>
+      </select>
+    </div>
+    <div class="option-group">
+      <div class="option-label">Кол-во карточек</div>
+      <select id="cardCount">
+        <option value="10">~10</option>
+        <option value="20" selected>~20</option>
+        <option value="30">~30</option>
+        <option value="40">~40</option>
+        <option value="50">~50</option>
+      </select>
+    </div>
+    <div class="option-group">
+      <div class="option-label">Тип вопросов</div>
+      <select id="cardType">
+        <option value="mixed" selected>Смешанный</option>
+        <option value="definition">Определения</option>
+        <option value="function">Функции</option>
+        <option value="structure">Строение</option>
+        <option value="clinical">Клиника</option>
+      </select>
+    </div>
+    <div class="option-group">
+      <div class="option-label">Теги (через запятую)</div>
+      <input type="text" id="customTags" placeholder="лекция, экзамен..." />
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn-generate" id="generateBtn" onclick="generateCards()">
+      <span id="btnText">СГЕНЕРИРОВАТЬ</span>
+      <span id="btnSpinner" style="display:none"><div class="spinner"></div></span>
+    </button>
+  </div>
+
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-bar-outer">
+      <div class="progress-bar-inner" id="progressBar"></div>
+    </div>
+    <div class="progress-text" id="progressText">Анализирую материал...</div>
+  </div>
+
+  <div class="status-bar" id="statusBar"></div>
+
+  <div class="cards-section" id="cardsSection">
+    <div class="section-label">Карточки</div>
+    <div class="cards-header">
+      <div class="cards-meta">
+        <div class="cards-count" id="cardsCount"></div>
+      </div>
+      <div class="cards-actions">
+        <button class="btn-outline" onclick="generateCards(true)" id="regenBtn">
+          ↻ Ещё раз
+        </button>
+        <button class="btn-download" onclick="showExport()">
+          ↓ Добавить в Anki
+        </button>
+      </div>
+    </div>
+    <div class="cards-list" id="cardsList"></div>
+
+    <div class="instructions">
+      <div class="instructions-title">// Как добавить карточки</div>
+      <ol>
+        <li>Нажми <strong>«Добавить в Anki»</strong> выше</li>
+        <li>Выбери способ: <strong>АнкиДройд</strong> или <strong>АнкиВеб</strong></li>
+        <li>Следуй инструкции в открывшемся окне</li>
+      </ol>
+    </div>
+  </div>
+
+</div>
+
+<!-- Export Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeExport()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div class="modal-title">// Добавить в Anki</div>
+      <button class="modal-close" onclick="closeExport()">×</button>
+    </div>
+
+    <!-- Tab switcher -->
+    <div class="modal-tabs">
+      <button class="modal-tab active" id="tab-droid" onclick="switchTab('droid')">📱 АнкиДройд</button>
+      <button class="modal-tab" id="tab-web" onclick="switchTab('web')">🌐 АнкиВеб</button>
+    </div>
+
+    <!-- AnkiDroid tab -->
+    <div class="tab-content" id="content-droid">
+      <div class="method-card">
+        <div class="method-title">Прямые ссылки в АнкиДройд <span class="badge">Рекомендую</span></div>
+        <div class="method-desc">
+          Нажми «Подготовить» — появится список карточек. Тапай «Добавить →» по каждой — АнкиДройд откроется и сохранит карточку.<br><br>
+          <strong>Работает напрямую из Chrome без промежуточных страниц.</strong>
+        </div>
+        <button class="btn-copy" id="intentLinksBtn" onclick="openInBrowser(); intentDoneCount=0;">
+          ▶ Подготовить карточки
+        </button>
+        <div class="method-note" id="intentProgress"></div>
+        <div id="intentLinksView" style="display:none">
+          <div class="intent-list" id="intentLinksList"></div>
+        </div>
+      </div>
+
+      <div class="method-divider">или</div>
+
+      <div class="method-card">
+        <div class="method-title">Вручную по одной</div>
+        <div class="method-desc">Карточки по одной — копируй поля и вставляй в АнкиДройд.</div>
+        <button class="btn-outline-sm" onclick="showOneByOne()">Перебрать карточки</button>
+      </div>
+    </div>
+
+    <!-- One-by-one view -->
+    <div class="tab-content hidden" id="content-onebyone">
+      <div class="obo-header">
+        <span class="obo-counter" id="oboCounter">1 / 20</span>
+        <span class="obo-hint">Копируй поля и вставляй в Anki</span>
+      </div>
+      <div class="obo-card">
+        <div class="obo-field">
+          <div class="obo-label">Вопрос (лицо карточки)</div>
+          <div class="obo-text" id="oboFront"></div>
+          <button class="btn-field-copy" onclick="copyField('front')">⎘ Копировать</button>
+        </div>
+        <div class="obo-field">
+          <div class="obo-label">Ответ (обратная сторона)</div>
+          <div class="obo-text" id="oboBack"></div>
+          <button class="btn-field-copy" onclick="copyField('back')">⎘ Копировать</button>
+        </div>
+      </div>
+      <div class="obo-nav">
+        <button class="btn-nav" onclick="oboMove(-1)" id="oboPrev">← Назад</button>
+        <button class="btn-nav primary" onclick="oboMove(1)" id="oboNext">Следующая →</button>
+      </div>
+      <button class="btn-outline-sm" style="margin-top:12px" onclick="switchTab('droid')">← Назад</button>
+    </div>
+
+    <!-- AnkiWeb tab -->
+    <div class="tab-content hidden" id="content-web">
+      <div class="method-card">
+        <div class="method-title">АнкиВеб — добавление вручную</div>
+        <div class="method-desc">
+          На AnkiWeb нет импорта — карточки добавляются только по одной через форму.<br><br>
+          <strong>Шаги:</strong>
+        </div>
+        <ol class="method-steps">
+          <li>Открой <a href="https://ankiweb.net/decks" target="_blank" class="link">ankiweb.net</a> в новой вкладке</li>
+          <li>Нажми <strong>Add</strong> (добавить карточку)</li>
+          <li>Вернись сюда, скопируй Вопрос → вставь в поле <strong>Front</strong></li>
+          <li>Скопируй Ответ → вставь в поле <strong>Back</strong> → сохрани</li>
+          <li>Повтори для каждой карточки</li>
+        </ol>
+        <button class="btn-copy" onclick="switchTab('onebyone'); document.getElementById('tab-web').classList.remove('active')">
+          Перебирать карточки
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  let generatedCards = [];
+  let editingIndex = null;
+
+  const inputEl = document.getElementById('inputText');
+  const charCounter = document.getElementById('charCounter');
+
+  // ── Char counter ──
+  inputEl.addEventListener('input', () => {
+    const text = inputEl.value;
+    const chars = text.length;
+    const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+    charCounter.textContent = `${chars.toLocaleString('ru')} символов · ${words.toLocaleString('ru')} слов`;
+    charCounter.className = 'char-counter' + (chars > 10000 ? ' danger' : chars > 6000 ? ' warn' : '');
+  });
+
+  function clearInput() {
+    if (inputEl.value && !confirm('Очистить поле?')) return;
+    inputEl.value = '';
+    inputEl.dispatchEvent(new Event('input'));
+    inputEl.focus();
+  }
+
+  // ── Steps ──
+  function setStep(n) {
+    for (let i = 1; i <= 3; i++) {
+      const el = document.getElementById(`step${i}`);
+      el.className = 'step' + (i === n ? ' active' : i < n ? ' done' : '');
+    }
+  }
+
+  // ── Status ──
+  function showStatus(msg, isError = false) {
+    const el = document.getElementById('statusBar');
+    el.textContent = msg;
+    el.className = 'status-bar visible' + (isError ? ' error' : '');
+  }
+
+  function hideStatus() {
+    document.getElementById('statusBar').className = 'status-bar';
+  }
+
+  // ── Toast ──
+  function showToast(msg, isError = false) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (isError ? ' error' : '');
+    setTimeout(() => { t.className = 'toast' + (isError ? ' error' : ''); }, 2800);
+  }
+
+  // ── Progress ──
+  let progressTimer = null;
+
+  function startProgress() {
+    const wrap = document.getElementById('progressWrap');
+    const bar = document.getElementById('progressBar');
+    const text = document.getElementById('progressText');
+    wrap.className = 'progress-wrap visible';
+    bar.style.width = '0%';
+
+    const messages = [
+      'Анализирую материал...',
+      'Выделяю ключевые понятия...',
+      'Формирую вопросы...',
+      'Проверяю качество карточек...',
+      'Почти готово...'
+    ];
+    let progress = 0;
+    let msgIndex = 0;
+
+    progressTimer = setInterval(() => {
+      if (progress < 88) {
+        progress += Math.random() * 8 + 2;
+        if (progress > 88) progress = 88;
+        bar.style.width = progress + '%';
+        const newMsgIndex = Math.floor((progress / 88) * (messages.length - 1));
+        if (newMsgIndex !== msgIndex) {
+          msgIndex = newMsgIndex;
+          text.textContent = messages[msgIndex];
+        }
+      }
+    }, 600);
+  }
+
+  function finishProgress(success = true) {
+    clearInterval(progressTimer);
+    const bar = document.getElementById('progressBar');
+    const text = document.getElementById('progressText');
+    bar.style.width = '100%';
+    if (success) {
+      bar.style.background = 'var(--accent)';
+      text.textContent = 'Готово!';
+    } else {
+      bar.style.background = 'var(--danger)';
+      text.textContent = 'Ошибка';
+    }
+    setTimeout(() => {
+      document.getElementById('progressWrap').className = 'progress-wrap';
+      bar.style.background = 'var(--accent)';
+    }, 1200);
+  }
+
+  // ── Generate ──
+  async function generateCards(isRegen = false) {
+    const text = inputEl.value.trim();
+    if (!text) { showStatus('⚠ Вставь материал для изучения', true); return; }
+    if (text.length < 50) { showStatus('⚠ Слишком мало текста — вставь больше материала', true); return; }
+
+    const subject = document.getElementById('subject').value;
+    const count = document.getElementById('cardCount').value;
+    const type = document.getElementById('cardType').value;
+    const customTags = document.getElementById('customTags').value.trim();
+
+    const btn = document.getElementById('generateBtn');
+    const regenBtn = document.getElementById('regenBtn');
+    btn.disabled = true;
+    if (regenBtn) regenBtn.disabled = true;
+    document.getElementById('btnText').textContent = 'ГЕНЕРАЦИЯ...';
+    document.getElementById('btnSpinner').style.display = 'block';
+    setStep(2);
+    hideStatus();
+    startProgress();
+
+    const typePrompt = {
+      mixed: 'смешанные: определения, функции, строение, связи между понятиями',
+      definition: 'только определения понятий (Что такое X?)',
+      function: 'только функции и процессы (Какова функция X?)',
+      structure: 'только строение и состав (Из чего состоит X?)',
+      clinical: 'клинические проявления, симптомы, диагностика'
+    }[type];
+
+    const prompt = `Ты создаёшь карточки для Anki по медицинскому предмету "${subject}".
+
+Материал:
+---
+${text.slice(0, 7000)}
+---
+
+Создай ровно ${count} карточек. Тип вопросов: ${typePrompt}.
+
+ВАЖНЫЕ ПРАВИЛА:
+- Вопрос — конкретный, однозначный, до 15 слов
+- Ответ — точный и краткий, 1-3 предложения максимум
+- Не повторяй похожие вопросы
+- Вопросы должны проверять понимание, а не дословное запоминание
+- Можно использовать конкретные примеры, цифры, формулы
+
+Ответь ТОЛЬКО в формате JSON — массив без лишнего текста:
+[{"front": "вопрос", "back": "ответ"}, ...]`;
+
+    try {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 4096,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) throw new Error(data.error?.message || 'Ошибка API');
+
+      const rawText = data.content.map(b => b.text || '').join('');
+      const clean = rawText.replace(/```json|```/g, '').trim();
+      const match = clean.match(/\[[\s\S]*\]/);
+      if (!match) throw new Error('Не удалось распарсить карточки');
+
+      generatedCards = JSON.parse(match[0]);
+      if (!Array.isArray(generatedCards) || generatedCards.length === 0) throw new Error('Карточки не созданы');
+
+      finishProgress(true);
+      renderCards(generatedCards);
+      setStep(3);
+      showToast(`✓ Создано ${generatedCards.length} карточек`);
+
+    } catch (err) {
+      finishProgress(false);
+      showStatus(`✕ Ошибка: ${err.message}`, true);
+      showToast(`✕ ${err.message}`, true);
+      setStep(1);
+    } finally {
+      btn.disabled = false;
+      if (regenBtn) regenBtn.disabled = false;
+      document.getElementById('btnText').textContent = 'СГЕНЕРИРОВАТЬ';
+      document.getElementById('btnSpinner').style.display = 'none';
+    }
+  }
+
+  // ── Render ──
+  function renderCards(cards) {
+    const list = document.getElementById('cardsList');
+    const section = document.getElementById('cardsSection');
+    const countEl = document.getElementById('cardsCount');
+
+    list.innerHTML = '';
+    countEl.textContent = `${cards.length} карточек`;
+
+    if (cards.length === 0) {
+      list.innerHTML = '<div class="empty-state">// нет карточек</div>';
+    } else {
+      cards.forEach((card, i) => {
+        list.appendChild(createCardEl(card, i));
+      });
+    }
+
+    section.className = 'cards-section visible';
+    setTimeout(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+  }
+
+  function createCardEl(card, i) {
+    const div = document.createElement('div');
+    div.className = 'card-item';
+    div.dataset.index = i;
+    div.style.animationDelay = `${Math.min(i * 0.035, 0.5)}s`;
+    div.innerHTML = `
+      <div class="card-front">
+        <div class="card-side-label">Вопрос</div>
+        <div class="card-content" id="front-${i}">${escapeHtml(card.front)}</div>
+      </div>
+      <div class="card-back">
+        <div class="card-side-label">Ответ</div>
+        <div class="card-content" id="back-${i}">${escapeHtml(card.back)}</div>
+      </div>
+      <div class="card-controls">
+        <button class="card-btn edit" onclick="editCard(${i})" title="Редактировать">✎</button>
+        <button class="card-btn delete" onclick="deleteCard(${i})" title="Удалить">×</button>
+      </div>
+    `;
+    return div;
+  }
+
+  function editCard(i) {
+    const front = document.getElementById(`front-${i}`);
+    const back = document.getElementById(`back-${i}`);
+    const card = document.querySelector(`.card-item[data-index="${i}"]`);
+    const btn = card.querySelector('.card-btn.edit');
+
+    if (front.contentEditable === 'true') {
+      // Save
+      generatedCards[i].front = front.textContent.trim();
+      generatedCards[i].back = back.textContent.trim();
+      front.contentEditable = 'false';
+      back.contentEditable = 'false';
+      card.classList.remove('editing');
+      btn.textContent = '✎';
+      btn.title = 'Редактировать';
+      showToast('✓ Сохранено');
+    } else {
+      // Edit
+      front.contentEditable = 'true';
+      back.contentEditable = 'true';
+      card.classList.add('editing');
+      btn.textContent = '✓';
+      btn.title = 'Сохранить';
+      btn.className = 'card-btn save';
+      front.focus();
+      // move cursor to end
+      const range = document.createRange();
+      range.selectNodeContents(front);
+      range.collapse(false);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+    }
+  }
+
+  function deleteCard(i) {
+    generatedCards.splice(i, 1);
+    renderCards(generatedCards);
+    showToast('Карточка удалена');
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ── Export Modal ──
+  let oboIndex = 0;
+
+  function showExport() {
+    if (!generatedCards.length) return;
+    document.getElementById('modalOverlay').classList.add('visible');
+    switchTab('droid');
+    document.getElementById('ankidroidProgress').textContent = '';
+    document.getElementById('ankidroidBtnText').textContent = '▶ Добавить через АнкиДройд';
+    document.getElementById('ankidroidBtn').disabled = false;
+  }
+
+  function closeExport() {
+    document.getElementById('modalOverlay').classList.remove('visible');
+  }
+
+  function switchTab(name) {
+    ['droid', 'web', 'onebyone'].forEach(t => {
+      const tab = document.getElementById(`tab-${t}`);
+      const content = document.getElementById(`content-${t}`);
+      if (tab) tab.classList.toggle('active', t === name);
+      if (content) content.classList.toggle('hidden', t !== name);
+    });
+    if (name === 'onebyone') {
+      oboIndex = 0;
+      renderObo();
+    }
+  }
+
+  // ── Build intent links and render them in modal ──
+  function openInBrowser() {
+    const subject = document.getElementById('subject').value;
+    const customTags = document.getElementById('customTags').value.trim();
+    const tags = [subject, ...customTags.split(',').map(t => t.trim()).filter(Boolean)].join(' ');
+
+    const container = document.getElementById('intentLinksList');
+    container.innerHTML = '';
+
+    generatedCards.forEach((card, i) => {
+      const front = encodeURIComponent(card.front);
+      const back = encodeURIComponent(card.back);
+      const t = encodeURIComponent(tags);
+      const intentUrl = `intent://x-callback-url/addNote?type=Basic&flds[Front]=${front}&flds[Back]=${back}&tags=${t}#Intent;scheme=anki;package=com.ichi2.anki;end`;
+
+      const row = document.createElement('div');
+      row.className = 'intent-row';
+      row.id = `intent-row-${i}`;
+      row.innerHTML = `
+        <div class="intent-num">${i + 1}</div>
+        <div class="intent-text">${escapeHtml(card.front.slice(0, 60))}${card.front.length > 60 ? '…' : ''}</div>
+        <a class="intent-btn" href="${intentUrl}" onclick="markDone(${i})">Добавить →</a>
+      `;
+      container.appendChild(row);
+    });
+
+    document.getElementById('intentLinksView').style.display = 'block';
+    document.getElementById('intentLinksBtn').style.display = 'none';
+    document.getElementById('intentProgress').textContent = `0 / ${generatedCards.length} добавлено`;
+  }
+
+  let intentDoneCount = 0;
+  function markDone(i) {
+    const row = document.getElementById(`intent-row-${i}`);
+    if (row) {
+      row.classList.add('done');
+      row.querySelector('.intent-btn').textContent = '✓';
+    }
+    intentDoneCount++;
+    document.getElementById('intentProgress').textContent = `${intentDoneCount} / ${generatedCards.length} добавлено`;
+  }
+
+  function showOneByOne() {
+    switchTab('onebyone');
+    // Hide the droid tab button, keep web
+    document.getElementById('tab-droid').classList.remove('active');
+  }
+
+  // ── One by one ──
+  function renderObo() {
+    const card = generatedCards[oboIndex];
+    if (!card) return;
+    document.getElementById('oboFront').textContent = card.front;
+    document.getElementById('oboBack').textContent = card.back;
+    document.getElementById('oboCounter').textContent = `${oboIndex + 1} / ${generatedCards.length}`;
+    document.getElementById('oboPrev').disabled = oboIndex === 0;
+    document.getElementById('oboNext').textContent = oboIndex === generatedCards.length - 1 ? '✓ Готово' : 'Следующая →';
+    // Reset copy buttons
+    document.querySelectorAll('.btn-field-copy').forEach(b => {
+      b.classList.remove('copied');
+      b.textContent = '⎘ Копировать';
+    });
+  }
+
+  function oboMove(dir) {
+    if (dir === 1 && oboIndex === generatedCards.length - 1) {
+      closeExport();
+      showToast('✓ Все карточки просмотрены!');
+      return;
+    }
+    oboIndex = Math.max(0, Math.min(generatedCards.length - 1, oboIndex + dir));
+    renderObo();
+  }
+
+  async function copyField(field) {
+    const card = generatedCards[oboIndex];
+    const text = field === 'front' ? card.front : card.back;
+    const btns = document.querySelectorAll('.btn-field-copy');
+    const btn = field === 'front' ? btns[0] : btns[1];
+
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = '✓ Скопировано';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = '⎘ Копировать'; btn.classList.remove('copied'); }, 2000);
+    } catch(e) {
+      // Fallback: select text
+      const el = document.getElementById(field === 'front' ? 'oboFront' : 'oboBack');
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      btn.textContent = 'Выделено — скопируй!';
+    }
+  }
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeExport();
+  });
+</script>
+</body>
+</html>
